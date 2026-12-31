@@ -5,6 +5,23 @@ and which parts of the picture drive each one. Everything runs on the device: fr
 never uploaded or stored, and the page makes no request to any other host (fonts and libraries
 are bundled, and the face tracker's usage logging is switched off; see "Audit").
 
+## Disclaimers
+
+- **This is entirely vibe coded.** An AI coding assistant wrote all of the code, the analysis
+  and this document, directed in conversation. Nobody has reviewed it line by line. The checks
+  described below were also written and run by the assistant. Expect mistakes, and verify
+  anything that matters to you before relying on it.
+- **It reports what three models do, not how people see you.** A score is how image
+  classifiers trained on labelled photos rate one still picture. It moves with lighting,
+  camera, crop, make-up and facial hair, and it knows nothing of voice, movement, build or
+  context. Nothing here has been checked against how people are read in everyday life, so a
+  result may not match real-life experience, in either direction.
+- **It is not advice and not a measure of anyone's gender.** The models sort every face into
+  one of two labels because that is all they were trained to do, and how often they agree
+  with the benchmark's labels differs between its ethnic groups (from 87% to 99%, depending
+  on the model and the group). Treat the page as a way to look inside some classifiers. See
+  "Limits".
+
 ## Run it
 
 ```bash
