@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gender lens</title>
+<meta name="claude:search" content="A webcam tool that shows how three face-gender classifiers read a face and why. Start the camera or pick a photo to see each model's live score against benchmark distributions of men and women. Explain a frame to see how each part of the face reads on its own compared with benchmark women and men, which regions the whole-frame score leans on, class-activation heatmaps and what-if tests; plus named facial measurements and concepts, a scale fitted to human ratings, a view for switching features on and off, a glance test at shrinking sizes, a head-turn sweep and a comparison of two frames. Everything runs in the browser.">
+<link href="vendor/fonts/fonts.css" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Gender lens</h1>
+    <p class="tagline">How three face classifiers read you, and what in the picture drives each one.</p>
+  </div>
+  <p class="privacy">
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5A1.5 1.5 0 0 1 13.5 8.5v4A1.5 1.5 0 0 1 12 14H4a1.5 1.5 0 0 1-1.5-1.5v-4A1.5 1.5 0 0 1 4 7h.5Zm1.5 0h4V5a2 2 0 0 0-4 0v2Z" fill="currentColor"/></svg>
+    Runs entirely in this browser. No frame is uploaded or saved.
+  </p>
+  <div class="top-tools">
+    <button type="button" class="btn small" id="btnMore" aria-pressed="false">Show explanations</button>
+    <div class="seg" role="group" aria-label="Language" id="langTabs"></div>
+  </div>
+</header>
+
+<main>
+  <section class="bench" aria-label="Live reading">
+    <div class="mirror">
+      <div class="viewport" id="viewport">
+        <video id="video" playsinline muted></video>
+        <canvas id="photo" hidden></canvas>
+        <canvas id="overlay"></canvas>
+        <div class="idle" id="idle">
+          <p class="idle-title">Start the camera or pick a photo</p>
+          <p>Face the lens in even light. The reading updates a few times a second.</p>
+        </div>
+        <p class="live-badge" id="liveBadge" hidden><span class="dot"></span>Camera on</p>
+        <button type="button" class="viewport-tool" id="btnCrop" hidden>Crop</button>
+        <div class="crop" id="crop" hidden>
+          <div class="crop-area" id="cropArea">
+            <canvas id="cropImage" aria-hidden="true"></canvas>
+            <div class="crop-box" id="cropBox" tabindex="0" role="group" aria-label="Crop box. Arrow keys move it; with Shift they resize it."><i data-h="n"></i><i data-h="e"></i><i data-h="s"></i><i data-h="w"></i><i data-h="nw"></i><i data-h="ne"></i><i data-h="se"></i><i data-h="sw"></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="controls" id="controls">
+        <button type="button" class="btn primary" id="btnCamera">Start camera</button>
+        <input type="file" id="file" accept="image/*" class="visually-hidden">
+        <label class="btn" for="file">Use a photo</label>
+        <button type="button" class="btn" id="btnExplain" disabled>Explain this frame</button>
+      </div>
+      <div class="controls" id="cropControls" hidden>
+        <button type="button" class="btn primary" id="btnCropApply">Use this crop</button>
+        <button type="button" class="btn" id="btnCropAll">Whole photo</button>
+        <button type="button" class="btn" id="btnCropCancel">Cancel</button>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite">Loading the models…</p>
+    </div>
+
+    <div class="reading">
+      <div class="hero" id="hero">
+        <p class="eyebrow">Averaged read</p>
+        <p class="hero-word idle-word" id="heroWord"><span>No face yet</span></p>
+        <p class="hero-sub" id="heroSub">Three models vote once a face is in view.</p>
+        <div class="strip" id="stripEnsemble"></div>
+        <div class="strip-axis" aria-hidden="true">
+          <span style="left:30%">median man</span><span style="left:50%">0</span><span style="left:70%">median woman</span>
+        </div>
+        <p class="hero-sub second-line" id="heroSub2" hidden></p>
+        <div class="strip" id="stripSecond" hidden></div>
+        <p class="note second-note" id="secondNote" hidden></p>
+        <div class="stacked" id="stacked" hidden>
+          <p class="eyebrow">Stacked read <span class="tag">experimental</span></p>
+          <p class="stacked-line"><b id="stackedWord"></b><span id="stackedSub"></span></p>
+          <div class="strip" id="stripStacked"></div>
+          <details class="more">
+            <summary>About this</summary>
+            <p class="note" id="stackedNote"></p>
+          </details>
+        </div>
+      </div>
+      <ol class="models" id="models"></ol>
+      <figure class="timeline">
+        <figcaption><span>Averaged score, last 60 seconds</span><span class="legend"><i class="key female"></i>reads female<i class="key male"></i>reads male</span></figcaption>
+        <canvas id="timeline" height="96"></canvas>
+      </figure>
+<details class="more">
+        <summary>About the score</summary>
+        <p class="note" id="scoreNote">Scores run from −100, the median man in the benchmark, to +100, the median woman. The shaded curves show where the benchmark's men and women fall for each model.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="sweep" id="sweep" aria-labelledby="sweepTitle" hidden>
+    <div class="section-head">
+      <div>
+        <h2 id="sweepTitle">Head-turn sweep</h2>
+        <details class="more">
+        <summary>About this</summary>
+        <p class="lede">With the camera on, start a sweep and turn your head to one side as far as it goes, then to the other. Frames are captured as you turn, up to three at every 15°, and scored afterwards, so the pace does not matter and you need not watch the screen: it stops by itself when nothing new arrives. It uses the averaged score above, where +100 is the median benchmark woman and −100 the median benchmark man, and leaves the one-frame analysis below as it is.</p>
+        <p class="note" id="sweepNote"></p>
+      </details>
+      </div>
+      <div class="sweep-controls">
+        <button type="button" class="btn" id="btnSweep" disabled>Start sweep</button>
+        <button type="button" class="btn small" id="btnSweepClear" hidden>Clear</button>
+      </div>
+    </div>
+    <div class="chart-wrap" id="sweepChart"></div>
+    <p class="chart-key">
+      <span><i class="slot-key"></i> empty</span>
+      <span><i class="slot-key captured"></i> frame captured</span>
+      <span><i class="slot-key scored"></i> scored</span>
+      <span><i class="dot-key"></i> median, with lowest and highest frame</span>
+      <span><i class="pointer-key"></i> where your head is now</span>
+    </p>
+    <p class="status" id="sweepStatus" role="status" aria-live="polite">Start the camera to run a sweep.</p>
+  </section>
+
+  <section class="why" id="why" aria-labelledby="whyTitle">
+    <div class="section-head">
+      <div>
+        <h2 id="whyTitle">What drives the read</h2>
+        <p class="lede" id="whyLede">Explain a frame to see what drives its score.</p>
+        <div class="tally" id="tally" hidden>
+          <table>
+            <caption id="tallyCaption"></caption>
+            <thead><tr><th scope="col">Parts that</th><th scope="col">This frame</th><th scope="col">Typical woman</th><th scope="col">Typical man</th></tr></thead>
+            <tbody>
+              <tr><th scope="row" id="tallyLowLabel"></th><td class="mine" id="tallyLow"></td><td id="tallyLowF"></td><td id="tallyLowM"></td></tr>
+              <tr><th scope="row" id="tallyHighLabel"></th><td class="mine" id="tallyHigh"></td><td id="tallyHighF"></td><td id="tallyHighM"></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <details class="more">
+        <summary>About this</summary>
+        <p class="lede">Each part of the face is read on its own and ranked among benchmark women and among benchmark men seen the same way; then each region is hidden in turn. Ranks in the summary compare with benchmark faces put through the same edit. The tabs beside the frame choose whose read the sections below show; this summary always uses the averaged read.</p>
+        <p class="note">In the count of parts, "typical" is the median face in the benchmark. Every face has some parts that stand out, so compare this frame's count with the two columns beside it, not with zero.</p>
+      </details>
+      </div>
+      <div class="head-side">
+        <div class="frozen" id="frozen" hidden>
+          <div class="frozen-tiles" id="frozenTiles"></div>
+          <div class="frozen-text">
+            <p class="eyebrow" id="frozenTitle">Frozen frame</p>
+            <p id="frozenNote"></p>
+            <p class="frozen-actions">
+              <button type="button" class="btn small" id="btnKeepA" disabled>Keep as frame A</button>
+              <button type="button" class="btn small" id="btnDropA" hidden>Forget frame A</button>
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-- Everything in here follows the tab; the tabs stay at the top of the window while it is read. -->
+    <div class="by-tab">
+    <div class="tabbar">
+      <div class="seg" role="group" aria-label="Show results for" id="viewTabs"></div>
+    </div>
+    <div class="progress" id="progress" hidden><div class="bar" id="progressBar"></div></div>
+
+    <div class="compare" id="compareBlock" hidden>
+      <h3>Frame A against this frame</h3>
+      <p class="lede" id="compareLede"></p>
+      <details class="more" id="compareMore" hidden>
+        <summary>About this</summary>
+        <p class="note" id="compareNote"></p>
+      </details>
+      <div class="filters sub">
+        <label class="check"><input type="checkbox" id="compareAll"> Show rows within noise too</label>
+      </div>
+      <div class="table-scroll" id="compareTable"></div>
+    </div>
+
+    <div id="partsBlock">
+      <h3>Each part on its own <span class="tag" id="partsTag" hidden>preliminary</span></h3>
+      <details class="more">
+        <summary>About this</summary>
+        <p class="lede">Everything but the named part is replaced by a flat colour, and the models read what is left; hover or click a thumbnail to see it large. The curves are benchmark men and women seen the same way; where the two overlap, that part tells the models little. A whole-frame score hides this, because one strong cue is enough to carry it.</p>
+        <p class="note" id="partsNote"></p>
+        <p class="note" id="partsStackedNote" hidden></p>
+      </details>
+      <div class="filters sub" id="partKinds" hidden>
+        <span class="filters-label">Part classifier</span>
+        <div class="seg" role="group" aria-label="Part classifier" id="partTabs"></div>
+      </div>
+      <div class="vrows-wrap">
+        <div class="vrows-head">
+          <span></span><span>Shown to the models</span>
+          <span class="dir"><span>← reads male</span><span>even</span><span>reads female →</span></span>
+          <span>Read</span><span>Among women</span><span>Among men</span><span>AUC</span>
+        </div>
+        <div class="vrows" id="viewRows"></div>
+      </div>
+    </div>
+
+    <h3>What the whole-frame score leans on</h3>
+    <details class="more">
+        <summary>About this</summary>
+        <p class="lede">Each region hidden in turn; points are what the score loses. On a confident read these stay small, because the other regions still carry it. The two ticks on each bar are the median benchmark woman and the median benchmark man.</p>
+      </details>
+    <div class="filters sub">
+      <label class="select">Hide regions by
+        <select id="baseline">
+          <option value="blur">blurring them</option>
+          <option value="flat">a flat colour</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="why-grid">
+      <figure class="facemap">
+        <canvas id="faceMap" width="448" height="448" tabindex="0" aria-label="Face map coloured by each region's contribution"></canvas>
+        <figcaption>
+          <span class="scale"><i class="ramp"></i></span>
+          <span class="scale-labels"><span>pushes male</span><span>no effect</span><span>pushes female</span></span>
+        </figcaption>
+      </figure>
+      <div class="rows-wrap">
+        <div class="rows-head"><span>Region</span><span class="dir"><span>← pushes male</span><span>pushes female →</span></span><span>Points</span></div>
+        <div class="rows" id="regionRows"></div>
+        <p class="key-note" id="markNote" hidden><span><i class="mark-key f"></i>median benchmark woman</span><span><i class="mark-key m"></i>median benchmark man</span><span>same region hidden</span></p>
+      </div>
+    </div>
+
+    <div id="toggleBlock">
+      <h3>Switch features on and off</h3>
+      <details class="more">
+        <summary>About this</summary>
+        <p class="lede">Choose which parts of the picture the models get to see. Parts that are switched off are covered, the three models score what is left, and the result updates as you go. Any combination works, so you can test one feature, a pair, or everything but one.</p>
+        <p class="note" id="toggleNote">Only the combinations listed under "Each part on its own" have benchmark women and men to compare with; when your selection matches one, its rank is shown. For any other combination, read the direction and size of the change, and compare selections with each other: a picture with most of it covered is unlike anything the models were trained on. Covering everything shows what they say about a blank picture, which is not zero; that is the fair starting point for a small selection.</p>
+      </details>
+      <div class="toggle-grid">
+        <figure class="toggle-view">
+          <canvas id="toggleCanvas" width="448" height="448" role="img" aria-label="The picture as the models see it with the chosen parts covered"></canvas>
+          <figcaption id="toggleCaption">Explain a frame to start.</figcaption>
+        </figure>
+        <div class="toggle-side">
+          <div class="toggle-result" id="toggleResult" aria-live="polite">
+            <p class="eyebrow" id="toggleEyebrow">Score with this selection</p>
+            <p class="toggle-score" id="toggleScore">·</p>
+            <div class="rstrip">
+              <div class="ends" aria-hidden="true"><span>← reads male</span><span>reads female →</span></div>
+              <div class="rtrack wide" id="toggleTrack"><i class="zero"></i><i class="dot a" hidden></i><i class="dot" hidden></i></div>
+            </div>
+            <p class="key-note"><span><i class="dot-key"></i>this selection</span><span><i class="dot-key a"></i>the whole frame</span></p>
+            <p class="toggle-detail" id="toggleDetail"></p>
+          </div>
+          <div class="toggle-chips" id="toggleChips"></div>
+          <div class="filters sub">
+            <button type="button" class="btn small" data-preset="all">Show everything</button>
+            <button type="button" class="btn small" data-preset="face">Face only</button>
+            <button type="button" class="btn small" data-preset="context">Everything but the face</button>
+            <button type="button" class="btn small" data-preset="invert">Invert</button>
+            <label class="select">Cover hidden parts with
+              <select id="toggleFill">
+                <option value="flat">a flat colour</option>
+                <option value="blur">a blur</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3>Where each model looks</h3>
+    <details class="more">
+        <summary>About this</summary>
+        <p class="lede">Class-activation maps: each network's last feature grid, weighted by its gender output. The cells add up to the network's raw output (less a constant worth under a point), so nothing is approximated. That total is not the read score: the two differ by a fixed amount for each model (largest for InsightFace, about 26 points), because zero on the score scale is halfway between the benchmark's men and women and not the network's own zero. Both numbers are under each map. The occlusion check repeats the measurement by hiding one cell at a time; it is worked out in the background once the analysis is drawn.</p>
+      </details>
+    <div class="cams" id="cams"></div>
+
+    <h3>What happens if…</h3>
+    <details class="more">
+        <summary>About this</summary>
+        <p class="lede">The same frame, changed one way at a time. Bars show how far the score moves.</p>
+      </details>
+    <div class="rows-wrap wide">
+      <div class="rows-head"><span data-context="what-if">Change</span><span class="dir"><span>← more male</span><span>more female →</span></span><span>Points</span></div>
+      <div class="rows" id="whatifRows"></div>
+    </div>
+
+    <div id="warpBlock" hidden>
+      <h3>Change one measurement</h3>
+      <details class="more">
+        <summary>About this</summary>
+        <p class="lede">The same frame with one facial measurement given another value and the rest left as it is: a shape by warping the picture, a tone by shading the part. The models then score the changed picture.</p>
+        <p class="note" id="warpNote"></p>
+      </details>
+      <div class="toggle-grid">
+        <figure class="toggle-view">
+          <canvas id="warpCanvas" width="448" height="448" role="img" aria-label="The frame with the chosen measurement changed"></canvas>
+          <figcaption class="warp-caption"><button type="button" class="btn small peek" id="warpPeek" disabled><span>Show original</span><span>Show changed</span></button><span id="warpCaption">Explain a frame to start.</span></figcaption>
+        </figure>
+        <div class="toggle-side">
+          <label class="select">Measurement
+            <select id="warpMeasure"></select>
+          </label>
+          <div class="rstrip warp-strip">
+            <div class="ends" aria-hidden="true"><span id="warpLow"></span><span id="warpHigh"></span></div>
+            <div class="strip" id="warpStrip"></div>
+            <input type="range" id="warpSlider" min="0" max="1000" step="1" value="500" disabled aria-label="Value of the measurement">
+          </div>
+          <p class="key-note"><span><i class="dot-key"></i>with this change</span><span><i class="dot-key a"></i>this frame</span><span><i class="reach-key"></i>as far as the change goes</span></p>
+          <div class="filters sub">
+            <button type="button" class="btn small" data-warp="female" disabled>Women's median</button>
+            <button type="button" class="btn small" data-warp="male" disabled>Men's median</button>
+            <button type="button" class="btn small" data-warp="reset" disabled>Reset</button>
+          </div>
+          <div class="toggle-result warp-result" id="warpResult" aria-live="polite">
+            <p class="eyebrow" id="warpEyebrow">Score with this change</p>
+            <p class="toggle-score" id="warpScore">·</p>
+            <div class="rstrip">
+              <div class="ends" aria-hidden="true"><span>← reads male</span><span>reads female →</span></div>
+              <div class="rtrack wide" id="warpTrack"><i class="zero"></i><i class="dot a" hidden></i><i class="dot" hidden></i></div>
+            </div>
+            <p class="key-note"><span><i class="dot-key"></i>with this change</span><span><i class="dot-key a"></i>the whole frame</span></p>
+            <p class="toggle-detail" id="warpDetail"></p>
+          </div>
+        </div>
+      </div>
+      <div class="rows-wrap wide warp-rows">
+        <div class="rows-head"><span>One step each way</span><span class="dir"><span>← more male</span><span>more female →</span></span><span>Points</span></div>
+        <div class="rows" id="warpRows"></div>
+      </div>
+      <p class="key-note" id="warpMarkNote" hidden><span><i class="tick-key"></i><span id="warpMarkText"></span></span></p>
+    </div>
+
+    <div id="glanceBlock" hidden>
+      <h3>Glance test</h3>
+      <details class="more">
+        <summary>About this</summary>
+        <p class="lede">The same frame with detail removed, as if seen from further and further away: the picture is shrunk until the face is only so many pixels wide, then scored again. The bands show where benchmark women and men land at each size.</p>
+        <p class="note" id="glanceNote"></p>
+      </details>
+      <div class="chart-wrap" id="glanceChart"></div>
+      <p class="key-note"><span class="glance-band"><i class="band-key f"></i>middle 80% of benchmark women, line at the median</span><span class="glance-band"><i class="band-key m"></i>the same for men</span><span><i class="dot-key"></i>this frame</span><span id="glanceNoBands" hidden>no benchmark bands for this tab yet</span></p>
+    </div>
+
+    </div>
+
+    <p class="group-divider" id="othersLabel" hidden><span>Other reads of this frame</span><span class="dim">the same whichever tab is chosen</span></p>
+
+    <div id="ratingBlock" hidden>
+      <h3>On a scale rated by people</h3>
+<details class="more">
+        <summary>About this</summary>
+        <p class="lede" id="ratingLede"></p>
+        <p class="note" id="ratingNote"></p>
+      </details>
+      <div class="rrows-wrap">
+        <div class="rrows-head">
+          <span>Scale</span>
+          <span class="dir"><span>← where benchmark men sit</span><span>where benchmark women sit →</span></span>
+          <span>This frame</span><span>Higher than, of women</span><span>of men</span><span>AUC</span>
+        </div>
+        <div class="rrows" id="ratingRows"></div>
+      </div>
+    </div>
+
+    <div id="measuresBlock" hidden>
+      <h3>Named measurements</h3>
+      <p class="lede" id="measuresLede"></p>
+      <details class="more">
+        <summary>About this</summary>
+        <p class="lede">Plain proportions and tones of the face, taken from the tracked landmarks and the aligned picture, chosen from the facial-measurement literature. Each is placed against benchmark women and benchmark men measured the same way. Most differ only a little between the groups, which the AUC column shows; rows that barely separate them are greyed.</p>
+        <p class="note" id="measuresNote"></p>
+      </details>
+      <div class="rrows-wrap">
+        <div class="rrows-head with-pull">
+          <span>Measurement</span>
+          <span class="dir"><span>← where benchmark men sit</span><span>where benchmark women sit →</span></span>
+          <span>This frame</span><span>Higher than, of women</span><span>of men</span><span>Pull</span><span>AUC</span>
+        </div>
+        <div class="rrows with-pull" id="measureRows"></div>
+        <p class="key-note"><span><i class="curve-key f"></i>benchmark women</span><span><i class="curve-key m"></i>benchmark men</span><span><i class="dot-key"></i>this frame</span><span class="key-a" hidden><i class="dot-key a"></i>frame A</span></p>
+      </div>
+    </div>
+
+    <div id="conceptsBlock" hidden>
+      <h3>Named concepts</h3>
+      <details class="more">
+        <summary>About this</summary>
+        <p class="lede">The image-text model compares the frame with two descriptions: a feature, such as "thick, bushy eyebrows", and either its opposite or simply "an ordinary face", whichever agreed better with hand-labelled photos. The score says which of the two the frame sits closer to, and is placed against benchmark women and men scored the same way. A score is what the model associates with the words, which is not always the feature itself, so each concept is checked against labels where labels exist.</p>
+        <p class="note" id="conceptsNote"></p>
+      </details>
+      <div class="rrows-wrap">
+        <div class="rrows-head">
+          <span>Concept</span>
+          <span class="dir"><span>← where benchmark men sit</span><span>where benchmark women sit →</span></span>
+          <span>This frame</span><span>Higher than, of women</span><span>of men</span><span>AUC</span>
+        </div>
+        <div class="rrows" id="conceptRows"></div>
+        <p class="key-note"><span><i class="curve-key f"></i>benchmark women</span><span><i class="curve-key m"></i>benchmark men</span><span><i class="dot-key"></i>this frame</span><span class="key-a" hidden><i class="dot-key a"></i>frame A</span></p>
+      </div>
+    </div>
+
+    <details class="numbers" id="numbers">
+      <summary>All numbers as a table</summary>
+      <div class="table-scroll" id="tableWrap"></div>
+      <button type="button" class="btn small" id="btnCopy">Copy as JSON</button>
+    </details>
+  </section>
+
+  <section class="about" aria-labelledby="aboutTitle">
+    <h2 id="aboutTitle">The three models</h2>
+<details class="more">
+        <summary>About the benchmark</summary>
+        <p class="lede" id="benchLede"></p>
+      </details>
+    <div class="cards" id="cards"></div>
+    <details class="more caveats">
+      <summary>Reading the numbers: cautions</summary>
+      <ul>
+        <li><strong>A score is one photo's worth of evidence.</strong> Lighting, angle and crop move it; the what-if rows show by how much for your frame. Watch the 60-second trace, not a single reading.</li>
+        <li><strong>A female or male read here is a low bar.</strong> The models judge one still picture. People also hear a voice and see movement, build and a profile, none of which reaches these models. The part-by-part rows are the finer measure: they compare against benchmark women or men specifically.</li>
+        <li><strong>Every face is sorted into one of two labels.</strong> Two of the models were trained on nothing else; the third is asked to choose between two descriptions.</li>
+        <li><strong>Webcams are not the benchmark.</strong> The reference curves come from photos found online, many of them small or badly lit. A clean, frontal, well-lit frame reads further from zero for anyone: in posed celebrity photos (CelebA) the median woman reads <span id="secondF">well above +100</span> and the median man <span id="secondM">below −100</span>, so "above most benchmark women" is easier to reach than it sounds. The line under the score that ranks you among those photos is the stricter comparison. A wide-angle laptop camera at arm's length also distorts faces.</li>
+        <li><strong>The benchmark is the faces the page can find.</strong> About one in seven of its adult photos is left out because no face was found, or the face found was not the labelled one. The models do worse on photos like those.</li>
+        <li><strong>Named measurements and concepts are weak evidence one at a time.</strong> Each has an AUC beside it: 0.5 means it cannot tell benchmark women from men at all, and most single measurements sit near 0.6. A face is read as a whole, so no one row decides anything.</li>
+        <li><strong>The head-turn sweep and the glance test stretch the same models, they do not add new ones.</strong> They show how the read holds at an angle and with detail removed, on a still picture.</li>
+        <li><strong>Each model has a lean.</strong> The cards above give each one's error rates on labelled women and men; weigh a result against them.</li>
+      </ul>
+    </details>
+  </section>
+</main>
+
+<div class="tooltip" id="tooltip" hidden></div>
+<script type="module" src="js/main.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

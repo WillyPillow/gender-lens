@@ -1,0 +1,14 @@
+{
+ "templates": [
+  "a photo of a {}",
+  "a portrait of a {}",
+  "a close-up photo of a {}",
+  "a selfie of a {}",
+  "the face of a {}"
+ ],
+ "classes": {
+  "male": "man",
+  "female": "woman"
+ },
+ "logit_scale": 100.0
+}
