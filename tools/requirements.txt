@@ -1,0 +1,12 @@
+numpy
+onnx
+onnxruntime
+opencv-python-headless
+mediapipe
+pandas
+pyarrow
+pillow
+tokenizers
+scipy
+# optional, for two comparison rows of tools/fit_stack.py:
+# scikit-learn
