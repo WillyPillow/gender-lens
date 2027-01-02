@@ -36,6 +36,20 @@ more slowly (see "Speed" below). It also sends a Content-Security-Policy that le
 connect to, nothing but the server itself. The page needs no other host with any server; the
 policy makes the browser enforce it.
 
+### On GitHub Pages
+
+`.github/workflows/pages.yml` publishes the `web/` folder as it is whenever it changes on
+`main` (or when run by hand from the Actions tab). It needs Pages switched on once for the
+repository, with "GitHub Actions" as the source: Settings → Pages → Build and deployment →
+Source. The page is then at `https://<owner>.github.io/<repository>/`.
+
+GitHub Pages is a plain static host over `https`, so the camera works, but it cannot send
+the isolation headers or the Content-Security-Policy. The page runs there as it does on any
+other static server: without threads, with several runners side by side instead, and with
+nothing but its own habits keeping it from contacting other hosts. Served that way from a
+sub-path in a test, it made no failed request and none to any other host. Frames still never
+leave the device; only the page's own files are fetched from GitHub.
+
 ## Languages
 
 English and Traditional Chinese (Taiwan, `zh-TW`). The switch is at the top of the page.
