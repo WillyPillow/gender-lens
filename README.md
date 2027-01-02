@@ -5,6 +5,9 @@ and which parts of the picture drive each one. Everything runs on the device: fr
 never uploaded or stored, and the page makes no request to any other host (fonts and libraries
 are bundled, and the face tracker's usage logging is switched off; see "Audit").
 
+**Try it:** https://willypillow.github.io/gender-lens/ (the first visit downloads about 75 MB
+of models and runtime).
+
 ## Disclaimers
 
 - **This is entirely vibe coded.** An AI coding assistant wrote all of the code, the analysis
@@ -41,13 +44,14 @@ policy makes the browser enforce it.
 `.github/workflows/pages.yml` publishes the `web/` folder as it is whenever it changes on
 `main` (or when run by hand from the Actions tab). It needs Pages switched on once for the
 repository, with "GitHub Actions" as the source: Settings → Pages → Build and deployment →
-Source. The page is then at `https://<owner>.github.io/<repository>/`.
+Source. The page is then at `https://<owner>.github.io/<repository>/`; this repository's is
+at https://willypillow.github.io/gender-lens/.
 
 GitHub Pages is a plain static host over `https`, so the camera works, but it cannot send
 the isolation headers or the Content-Security-Policy. The page runs there as it does on any
 other static server: without threads, with several runners side by side instead, and with
-nothing but its own habits keeping it from contacting other hosts. Served that way from a
-sub-path in a test, it made no failed request and none to any other host. Frames still never
+nothing but its own habits keeping it from contacting other hosts. Opened there in a test,
+it explained a photo with no failed request and none to any other host. Frames still never
 leave the device; only the page's own files are fetched from GitHub.
 
 ## Languages
